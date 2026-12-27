@@ -1,0 +1,32 @@
+name: Build mod
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: r28c
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: Build
+        run: |
+          NDK="${{ steps.ndk.outputs.ndk-path }}"
+          git clone https://github.com/RadiantByte/TACZ-Bedrock-Android /tmp/port
+          git -C /tmp/port checkout 96ed32222909f62f736d935cb5b107de37d4e4cc0ade4fe14f324504266740f3
+          python3 /tmp/port/scripts/dependencies.py /tmp/deps "$NDK"
+          mkdir -p pack dist
+          $NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android28-clang++ \
+            -std=c++20 -shared -fPIC -O2 -fvisibility=hidden -Wl,--no-undefined -Wl,-z,max-page-size=16384 \
+            -include /tmp/port/src/core/AndroidCompat.hpp -DFMT_HEADER_ONLY=1 \
+            -I/tmp/deps/preloader-android/include -I/tmp/deps/preloader_fmt/include -I/tmp/deps/stb \
+            main.cpp -L/tmp/deps/preloader-build -lpreloader -llog -o pack/libenhancedvisuals.so
+          cp NOTICE.txt pack/
+          cp /tmp/port/LICENSE pack/LICENSE
+          echo '{"type":"preload-native","name":"Enhanced Visuals","version":"0.1.0","author":"port of CreativeMD","entry":"libenhancedvisuals.so","minecraft_versions":["1.26.7*"]}' > pack/manifest.json
+          cd pack && zip -r ../dist/EnhancedVisuals-0.1.levipack .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: enhanced-visuals
+          path: dist/
